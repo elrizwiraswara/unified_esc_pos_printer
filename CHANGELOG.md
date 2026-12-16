@@ -1,3 +1,7 @@
+## Unreleased
+
+- Fix accented and other non-ASCII characters printing as the wrong symbols after selecting a code table (e.g. `é` printed as `Ú` with `CP850`). The printer was switched to the requested code table, but text was still sent as Latin-1, or as UTF-8 when Latin-1 could not represent it. `text()`, `row()` and `separator()` now encode with the code table selected through `PrintTextStyle.codeTable` or `setGlobalCodeTable()`, and characters missing from it print as `?`. Output is unchanged when no code table is selected, when a custom `codec` is passed, and for `textEncoded()`.
+
 ## 3.4.0
 
 - Fix `PrintColumn(style: PrintTextStyle(bold: true))` being ignored inside `ticket.row()` ([#23](https://github.com/elrizwiraswara/unified_esc_pos_printer/issues/23)). Style was already emitted, but many clone printers ignore mid-line `ESC E` after absolute positioning (`ESC $`). Bold columns now reinforce emphasis with a CR overstrike; mode flags in `setStyles` are emitted after font/size.

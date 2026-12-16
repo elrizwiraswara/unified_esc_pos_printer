@@ -74,7 +74,11 @@ class Ticket {
   List<int> get bytes => List.unmodifiable(_bytes);
 
   /// Clear the accumulated bytes (start a fresh ticket).
-  void clear() => _bytes.clear();
+  void clear() {
+    _bytes.clear();
+    // The discarded bytes may have selected a code table; forget it as well.
+    _gen.reset();
+  }
 
   /// Reset printer and clear style state.
   void reset() => _bytes.addAll(_gen.reset());
@@ -87,7 +91,12 @@ class Ticket {
   /// Set a global font.
   void setGlobalFont(FontType? font) => _bytes.addAll(_gen.setGlobalFont(font));
 
-  /// Print [text] using the printer's native codec (Latin-1 by default).
+  /// Print [text] using the printer's native character set.
+  ///
+  /// Text is encoded with the code table selected through
+  /// [PrintTextStyle.codeTable] or [setGlobalCodeTable], and as Latin-1 when
+  /// none is selected. Characters missing from the code table print as `?`.
+  /// A custom `codec` passed to the constructor takes precedence.
   ///
   /// Use this for scripts the printer can encode natively (ASCII, Latin, etc.).
   /// For multi-script text — Chinese, Japanese, Korean, Arabic, Devanagari,

@@ -175,7 +175,8 @@ ticket.text('Right', align: PrintAlign.right);
 ticket.text('Font A', style: const PrintTextStyle(fontType: FontType.fontA));
 ticket.text('Font B', style: const PrintTextStyle(fontType: FontType.fontB));
 
-// Per-line code table override (must exist in the loaded capability profile)
+// Per-line code table override (must exist in the loaded capability profile).
+// The text is encoded to match; characters the table lacks print as '?'.
 ticket.text('Café coûté 12,50 €', style: const PrintTextStyle(codeTable: 'CP1252'));
 ```
 

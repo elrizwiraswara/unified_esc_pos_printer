@@ -3,6 +3,7 @@ import 'dart:typed_data' show Uint8List;
 
 import 'package:image/image.dart';
 
+import '../codec/code_table_encoder.dart';
 import '../codec/hex_codec.dart';
 import 'barcode.dart';
 import 'capability_profile.dart';
@@ -28,7 +29,22 @@ class Generator {
 
   final PaperSize paperSize;
   final CapabilityProfile profile;
+
+  /// Encodes text when no code table is selected. A codec other than the
+  /// default [latin1] is always used, whatever the selected code table.
   final Codec codec;
+
+  /// Code table the printer is left on by the bytes generated so far, or null
+  /// while it is on its power-on default.
+  String? _activeCodeTable;
+
+  /// Emit the command to select [codeTable] and remember it, so that text is
+  /// encoded with the character set the printer will decode it with.
+  List<int> _selectCodeTable(String codeTable) {
+    final int id = profile.getCodePageId(codeTable);
+    _activeCodeTable = codeTable;
+    return [...cCodeTable.codeUnits, id];
+  }
 
   int _getMaxCharsPerLine(FontType? font) {
     return switch (paperSize) {
@@ -50,7 +66,7 @@ class Generator {
     return maxCharsPerLine ?? _getMaxCharsPerLine(style.fontType);
   }
 
-  Uint8List _encode(String text) {
+  Uint8List _encode(String text, {String? codeTable}) {
     // Normalise common look-alike Unicode characters to ASCII equivalents.
     text = text
         .replaceAll('\u2019', "'")
@@ -58,6 +74,12 @@ class Generator {
         .replaceAll('\u00BB', '"')
         .replaceAll('\u00A0', ' ')
         .replaceAll('\u2022', '.');
+
+    final String? table = codeTable ?? _activeCodeTable;
+    if (table != null && codec == latin1) {
+      final Uint8List? encoded = encodeWithCodeTable(text, table);
+      if (encoded != null) return encoded;
+    }
 
     try {
       return codec.encode(text);
@@ -240,7 +262,10 @@ class Generator {
   }
 
   /// Reset printer to factory defaults (ESC @).
-  List<int> reset() => [...cInit.codeUnits];
+  List<int> reset() {
+    _activeCodeTable = null;
+    return [...cInit.codeUnits];
+  }
 
   /// Reset only text style to size-1 defaults.
   List<int> clearStyle() => setStyles(
@@ -251,10 +276,7 @@ class Generator {
   /// Emit the ESC/POS command to select [codeTable].
   List<int> setGlobalCodeTable(String? codeTable) {
     if (codeTable == null) return [];
-    return Uint8List.fromList(
-      List<int>.from(cCodeTable.codeUnits)
-        ..add(profile.getCodePageId(codeTable)),
-    );
+    return _selectCodeTable(codeTable);
   }
 
   /// Emit the ESC/POS command to select [font].
@@ -291,12 +313,7 @@ class Generator {
     // Always disable Kanji mode (no hardware multibyte encoding used).
     bytes += cKanjiOff.codeUnits;
 
-    if (style.codeTable != null) {
-      bytes += Uint8List.fromList(
-        List<int>.from(cCodeTable.codeUnits)
-          ..add(profile.getCodePageId(style.codeTable)),
-      );
-    }
+    if (style.codeTable != null) bytes += _selectCodeTable(style.codeTable!);
 
     bytes += style.bold ? cBoldOn.codeUnits : cBoldOff.codeUnits;
     bytes += style.turn90 ? cTurn90On.codeUnits : cTurn90Off.codeUnits;
@@ -322,7 +339,7 @@ class Generator {
   }) {
     return [
       ..._text(
-        _encode(text),
+        _encode(text, codeTable: style.codeTable),
         style: style,
         align: align,
         maxCharsPerLine: maxCharsPerLine,
@@ -469,7 +486,7 @@ class Generator {
 
       Uint8List encoded = cols[i].textEncoded != null
           ? cols[i].textEncoded!
-          : _encode(cols[i].text);
+          : _encode(cols[i].text, codeTable: cols[i].style.codeTable);
 
       if (multiLine && encoded.length > maxCharsNb) {
         nextRow.add(
@@ -685,12 +702,7 @@ class Generator {
     List<int> bytes = [];
     bytes += cKanjiOff.codeUnits;
 
-    if (codeTable != null) {
-      bytes += Uint8List.fromList(
-        List<int>.from(cCodeTable.codeUnits)
-          ..add(profile.getCodePageId(codeTable)),
-      );
-    }
+    if (codeTable != null) bytes += _selectCodeTable(codeTable);
 
     bytes += List<int>.generate(256, (i) => i);
     return bytes;
